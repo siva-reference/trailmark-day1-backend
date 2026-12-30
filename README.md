@@ -18,11 +18,11 @@ It leaves out a dead-letter queue, a credit-spending ledger, rate limits and mor
 
 ## Run the tests
 
-You need JDK 17 and Docker. On Windows, use `gradlew.bat` instead of `./gradlew`.
+You need JDK 17 and Docker. On Windows, use `gradlew.bat` instead of `bash ./gradlew`.
 
 ```sh
 docker compose -f backend/docker-compose.yml up -d postgres
-./gradlew test
+bash ./gradlew test
 ```
 
 The tests use a real PostgreSQL. They create and drop a schema called `day1_test`. To use another database, set `TEST_DATABASE_URL` to its JDBC URL.
@@ -35,7 +35,7 @@ The tests use a real PostgreSQL. They create and drop a schema called `day1_test
 
 ```sh
 set -a; . ./.env; set +a
-./gradlew :backend:day1:run
+bash ./gradlew :backend:day1:run
 ```
 
 Change `DayOneCatalog` in `DayOneRoutes.kt` to your own products. List every subscription in `subscriptions` as well as in `grants`.
