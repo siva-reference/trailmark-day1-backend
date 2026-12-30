@@ -1,0 +1,25 @@
+# Local PostgreSQL 16 and the Pub/Sub emulator, for running either backend on a laptop.
+# The emulator speaks the same REST API on port 8085, so PullLoop works against it with
+# PUBSUB_EMULATOR_HOST=localhost:8085 and no credentials.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: trailmark
+      POSTGRES_PASSWORD: trailmark-local-only
+      POSTGRES_DB: trailmark
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trailmark"]
+      interval: 2s
+      retries: 15
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+
+  pubsub:
+    image: gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
+    command: gcloud beta emulators pubsub start --project=YOUR_PUBSUB_PROJECT
+        --host-port=0.0.0.0:8085
+    ports: ["8085:8085"]
+
+volumes:
+  pgdata: {}
