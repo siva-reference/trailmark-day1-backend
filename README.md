@@ -2,7 +2,7 @@
 
 The smallest safe backend for Google Play purchases: one Ktor service, four PostgreSQL tables, one Pub/Sub subscription.
 
-This is the runnable version of section 11.0 of *Android App Monetization Unblocked* by Sivavishnu R. The book prints the parts that carry the ideas and marks the rest "Not shown". Here nothing is left out.
+This is the runnable version of section 11.0 of *Android App Monetization Unblocked* by Sivavishnu R. The book prints the parts that carry the ideas. Here nothing is left out.
 
 > The device asks, the server decides, Play is the ledger.
 
