@@ -12,7 +12,7 @@ This is the runnable version of section 11.0 of *Android App Monetization Unbloc
 | --- | --- |
 | `POST /v1/purchases/verify` | Asks Play about a purchase token, records who owns it, grants access, acknowledges |
 | `GET /v1/entitlements` | What the signed-in user may access now |
-| Pull loop | Hears refunds and renewals through Pub/Sub, and retries acknowledgements every ten minutes |
+| Pull loop | Hears refunds and renewals through Pub/Sub, claims purchases the app never sent (a cash payment that completed while the app was closed), and retries acknowledgements every ten minutes |
 
 It leaves out a dead-letter queue, a credit-spending ledger, rate limits and more. Table 11.2 in the book lists each one and the risk of launching without it. Read that table before you use this for real money.
 
@@ -39,6 +39,10 @@ bash ./gradlew :backend:day1:run
 ```
 
 Change `DayOneCatalog` in `DayOneRoutes.kt` to your own products. List every subscription in `subscriptions` as well as in `grants`.
+
+The app must set the obfuscated account ID on every purchase, made with the same `ACCOUNT_ID_KEY`. Without it, the pull loop can't find the buyer of a purchase the app never sent.
+
+If you already run an older version, don't redeploy over its database as it is: `V1__day1_schema.sql` changed, so Flyway will refuse to start. Restore the old V1 file and add a `V2__users_account_id.sql` with `ALTER TABLE users ADD COLUMN account_id text UNIQUE;`.
 
 Keep one instance running at all times. The pull loop lives inside the service, so a service scaled to zero hears no refunds.
 
