@@ -4,6 +4,7 @@ import com.example.trailmark.entitlements.account.ObfuscatedIds
 import com.example.trailmark.entitlements.api.VerifyPurchaseBody
 import com.example.trailmark.entitlements.api.VerifyPurchaseResponse
 import com.example.trailmark.entitlements.api.VerifyStatus
+import com.example.trailmark.entitlements.cache.EntitlementSnapshot
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.auth.UserIdPrincipal
 import io.ktor.server.auth.principal
@@ -87,6 +88,7 @@ class DayOneVerifier(
         body: VerifyPurchaseBody,
     ): VerifyPurchaseResponse? {
         val ref = tokens.ref(body.purchaseToken)
+        store.remember(userId, accountIds.accountId(userId))
         store.ownerOf(tokens.hash(body.purchaseToken))?.let {
             if (it != userId) return rejected("OWNED_BY_ANOTHER_ACCOUNT", ref) }
 
@@ -141,6 +143,15 @@ class DayOneVerifier(
             VerifyStatus.VERIFIED, entitlements = store.snapshot(userId, clock.instant()))
     }
 
+    /**
+     * The app calls this or verify on every start, so a user's account ID is stored
+     * before their first purchase.
+     */
+    suspend fun entitlements(userId: String): EntitlementSnapshot {
+        store.remember(userId, accountIds.accountId(userId))
+        return store.snapshot(userId, clock.instant())
+    }
+
     private fun rejected(reason: String, ref: String): VerifyPurchaseResponse {
         log.info("token {} rejected: {}", ref, reason)
         return VerifyPurchaseResponse(VerifyStatus.REJECTED, rejection = reason)
@@ -151,7 +162,7 @@ class DayOneVerifier(
 private const val MAX_TOKEN_LENGTH = 4_096
 
 /** Both routes take the user from the session, never from the request. */
-fun Route.dayOneRoutes(verifier: DayOneVerifier, store: DayOneStore) {
+fun Route.dayOneRoutes(verifier: DayOneVerifier) {
     post("/v1/purchases/verify") {
         val userId = call.principal<UserIdPrincipal>()!!.name
         val body = call.receive<VerifyPurchaseBody>()
@@ -166,6 +177,6 @@ fun Route.dayOneRoutes(verifier: DayOneVerifier, store: DayOneStore) {
     }
     get("/v1/entitlements") {
         val userId = call.principal<UserIdPrincipal>()!!.name
-        call.respond(store.snapshot(userId, Instant.now()))
+        call.respond(verifier.entitlements(userId))
     }
 }

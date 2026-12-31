@@ -70,7 +70,8 @@ class World(var playSays: String, allowTestPurchases: Boolean = true) {
     private val play = DayOnePlay(http, google, "com.example.trailmark")
     val store = DayOneStore(TestDatabase.dataSource, tokens)
     val verifier = DayOneVerifier(play, store, tokens, TEST_IDS, allowTestPurchases)
-    val loop = PullLoop(http, google, "projects/test/subscriptions/play-rtdn", play, store, tokens)
+    val loop = PullLoop(http, google, "projects/test/subscriptions/play-rtdn", play, store, tokens,
+        verifier)
 
     suspend fun verify(productId: String, productType: String): VerifyPurchaseResponse =
         verifier.verify("u1", VerifyPurchaseBody(TEST_TOKEN, listOf(productId), productType,
@@ -117,7 +118,8 @@ fun subscription(
 }"""
 
 /** A purchases.productsv2 answer: three packs of ten credits, [left] of them not refunded. */
-fun credits(left: Int, state: String = "PURCHASED"): String = """{
+fun credits(left: Int, state: String = "PURCHASED", account: String? = null): String = """{
+    ${account?.let { """"obfuscatedExternalAccountId":"$it",""" }.orEmpty()}
     "purchaseStateContext": {"purchaseState": "$state"},
     "purchaseCompletionTime": "2026-12-20T10:00:00Z",
     "acknowledgementState": "ACKNOWLEDGEMENT_STATE_PENDING",
@@ -136,3 +138,8 @@ fun voided(productType: Int, refundType: Int): String =
 fun subscriptionNotice(type: Int): String =
     """{"version":"1.0","subscriptionNotification":{"version":"1.0","notificationType":$type,
         "purchaseToken":"$TEST_TOKEN"}}"""
+
+/** Type 1 is ONE_TIME_PRODUCT_PURCHASED. */
+fun oneTimeNotice(type: Int): String =
+    """{"version":"1.0","oneTimeProductNotification":{"version":"1.0","notificationType":$type,
+        "purchaseToken":"$TEST_TOKEN","sku":"trailmark_credits_10"}}"""

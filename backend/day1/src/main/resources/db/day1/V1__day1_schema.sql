@@ -3,6 +3,9 @@
 
 CREATE TABLE users (
     user_id     text        PRIMARY KEY,
+    -- the obfuscated account ID on this user's purchases (Chapter 4), so that a
+    -- notification can find its buyer
+    account_id  text        UNIQUE,
     created_at  timestamptz NOT NULL DEFAULT now()
 );
 
