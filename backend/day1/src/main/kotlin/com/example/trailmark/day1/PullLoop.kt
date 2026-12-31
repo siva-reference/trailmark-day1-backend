@@ -1,5 +1,6 @@
 package com.example.trailmark.day1
 
+import com.example.trailmark.entitlements.api.VerifyPurchaseBody
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.request.bearerAuth
@@ -41,6 +42,7 @@ class PullLoop(
     private val play: DayOnePlay,
     private val store: DayOneStore,
     private val hashing: DayOneTokens,
+    private val verifier: DayOneVerifier,
     private val pubsub: String = "https://pubsub.googleapis.com",
     private val clock: Clock = Clock.systemUTC(),
 ) {
@@ -138,9 +140,9 @@ class PullLoop(
             "voidedPurchaseNotification" in n ->
                 voided(n["voidedPurchaseNotification"]!!.jsonObject)
             "subscriptionNotification" in n ->
-                token("subscriptionNotification")?.let { reread(it) }
+                token("subscriptionNotification")?.let { reread(it, "subs") }
             "oneTimeProductNotification" in n ->
-                token("oneTimeProductNotification")?.let { reread(it) }
+                token("oneTimeProductNotification")?.let { reread(it, "inapp") }
             "testNotification" in n ->
                 log.info("test notification received: the topic and subscription work")
             // acknowledged; nothing to do
@@ -165,11 +167,15 @@ class PullLoop(
     }
 
     /**
-     * A token the app still hasn't verified is skipped: a later verify reads
-     * Play's current answer, with a user attached.
+     * [claimAs] is the product type to claim an unknown token as. A voided purchase
+     * passes none: there is nothing to claim.
      */
-    private suspend fun reread(token: String) {
-        val known = store.find(hashing.hash(token)) ?: return
+    private suspend fun reread(token: String, claimAs: String? = null) {
+        val known = store.find(hashing.hash(token))
+        if (known == null) {
+            if (claimAs != null) claim(claimAs, token)
+            return
+        }
         val readAt = store.readStart()
         val answer = play.read(known.productType, token)
         when (answer.status) {
@@ -184,6 +190,27 @@ class PullLoop(
             404, 410 -> log.info("Play no longer knows token {}", hashing.ref(token))
             else -> error("Play answered ${answer.status}") // retried by redelivery
         }
+    }
+
+    /**
+     * A token the app never sent: a cash payment that completed while the app was
+     * closed, say. Play's answer names the buyer by the account ID the app set, so
+     * verify can run for that user without the app.
+     */
+    private suspend fun claim(productType: String, token: String) {
+        val answer = play.read(productType, token)
+        if (answer.status in setOf(400, 404, 410)) return
+        val p = answer.purchase ?: error("Play answered ${answer.status}")
+        val userId = p.obfuscatedAccountId?.let { store.userFor(it) }
+        if (userId == null) {
+            log.warn("no user for token {}: it waits for the app", hashing.ref(token))
+            return
+        }
+        // The checks, writes and acknowledgement of a call from the app. Null means
+        // verify couldn't decide: fail, and Pub/Sub delivers the message again.
+        val body = VerifyPurchaseBody(token, p.productIds.distinct(), productType,
+            purchaseTimeMillis = 0, appVersion = "rtdn")
+        checkNotNull(verifier.verify(userId, body)) { "verify couldn't decide" }
     }
 
     /**

@@ -84,20 +84,19 @@ fun main() {
     val verifier = DayOneVerifier(play, store, tokens,
         ObfuscatedIds("k1", config.accountIdKey), config.allowTestPurchases)
     val loop = PullLoop(http, google, config.pubsubSubscription, play, store, tokens,
-        pubsub = config.pubsubEndpoint)
+        verifier, pubsub = config.pubsubEndpoint)
 
     // One process: the HTTP server and the pull loop. Run one instance on Day 1 (or
     // several: Pub/Sub hands each message to one of them, every write is idempotent,
     // and an older read never overwrites a newer one).
     CoroutineScope(SupervisorJob() + Dispatchers.Default).launch { loop.run() }
     embeddedServer(Netty, port = System.getenv("PORT")?.toInt() ?: 8080) {
-        dayOneModule(verifier, store) { firebase(config.firebaseProjectId) }
+        dayOneModule(verifier) { firebase(config.firebaseProjectId) }
     }.start(wait = true)
 }
 
 fun Application.dayOneModule(
     verifier: DayOneVerifier,
-    store: DayOneStore,
     auth: AuthenticationConfig.() -> Unit,
 ) {
     install(ContentNegotiation) {
@@ -105,7 +104,7 @@ fun Application.dayOneModule(
     install(Authentication) { auth() }
     routing {
         get("/healthz") { call.respond(HttpStatusCode.OK) }
-        authenticate("session") { dayOneRoutes(verifier, store) }
+        authenticate("session") { dayOneRoutes(verifier) }
     }
 }
 

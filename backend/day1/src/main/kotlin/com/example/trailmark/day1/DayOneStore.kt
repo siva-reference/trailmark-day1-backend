@@ -40,6 +40,25 @@ class DayOneStore(private val dataSource: DataSource, private val tokens: DayOne
         }
     }
 
+    /**
+     * Keeps the account ID the app puts on this user's purchases. With it, a
+     * notification for a token nobody has verified can still find its buyer.
+     */
+    suspend fun remember(userId: String, accountId: String) = tx { c ->
+        c.exec("""INSERT INTO users (user_id, account_id) VALUES (?, ?)
+                  ON CONFLICT (user_id) DO UPDATE SET account_id = EXCLUDED.account_id
+                  WHERE users.account_id IS DISTINCT FROM EXCLUDED.account_id""",
+            userId, accountId)
+    }
+
+    /** The user Play's account ID names. Null when that user never reached this backend. */
+    suspend fun userFor(accountId: String): String? = tx { c ->
+        c.prepareStatement("SELECT user_id FROM users WHERE account_id = ?").use { s ->
+            s.setString(1, accountId)
+            s.executeQuery().use { if (it.next()) it.getString(1) else null }
+        }
+    }
+
     /** The early refusal, before a Play call is spent. Null when nobody owns the token. */
     suspend fun ownerOf(hash: ByteArray): String? = tx { c ->
         c.prepareStatement("SELECT user_id FROM purchase_tokens WHERE token_hash = ?").use { s ->
