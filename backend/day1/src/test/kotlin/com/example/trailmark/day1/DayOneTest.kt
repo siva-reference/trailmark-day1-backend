@@ -31,7 +31,7 @@ class DayOneTest : FunSpec({
         val world = World(subscription("ACTIVE"))
         testApplication {
             application {
-                dayOneModule(world.verifier, world.store) {
+                dayOneModule(world.verifier) {
                     bearer("session") { authenticate { c ->
                         c.token.removePrefix("session-").let(::UserIdPrincipal) } }
                 }
@@ -118,6 +118,17 @@ class DayOneTest : FunSpec({
         world.deliver(voided(productType = 2, refundType = 1)).creditBalance shouldBe 0L
     }
 
+    test("a cash payment that completes while the app is closed is granted and consumed") {
+        val world = World(credits(left = 3, account = TEST_IDS.accountId("u1")))
+        world.verifier.entitlements("u1") // the app started once, before the purchase
+
+        // Just published: a first verify may still be running, so it isn't decided yet.
+        world.offer(oneTimeNotice(1)) shouldBe false
+        // Delivered again later, and the app has still not called.
+        world.deliver(oneTimeNotice(1)).creditBalance shouldBe 30L
+        world.writes.size shouldBe 1 // consumed, inside Play's three days
+    }
+
     // ---- Beyond Listing 11.10: the answers Day 1 must not turn into access ----
 
     test("a subscription with no expiry is refused, never granted for life") {
@@ -176,6 +187,14 @@ class DayOneTest : FunSpec({
         world.writes.size shouldBe 1
         world.loop.sweep() // already done: no second call
         world.writes.size shouldBe 1
+    }
+
+    test("a purchase whose account ID names nobody is left for the app") {
+        val world = World(credits(left = 3, account = TEST_IDS.accountId("somebody-else")))
+        world.verifier.entitlements("u1")
+        world.deliver(oneTimeNotice(1)).creditBalance shouldBe 0L
+        world.writes shouldBe emptyList()
+        world.store.ownerOf(DayOneTokens(ByteArray(32) { 7 }).hash(token)) shouldBe null
     }
 
     test("tokens are stored sealed") {
